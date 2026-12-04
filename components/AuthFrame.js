@@ -33,10 +33,8 @@ export default function AuthFrame({ title, subtitle, children }) {
 
 export function Logo({ small }) {
   return (
-    <div className={small ? 'grid h-8 w-8 place-items-center rounded-lg bg-brand-600' : 'grid h-10 w-10 place-items-center rounded-xl bg-brand-600'}>
-      <svg viewBox="0 0 24 24" className={small ? 'h-4 w-4' : 'h-5 w-5'} fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 4 6 12l8 8" /><path d="M6 12h12" />
-      </svg>
-    </div>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/turnleft-logo.jpg" alt="Turn Left" width={small ? 32 : 40} height={small ? 32 : 40}
+      className={small ? 'h-8 w-8 shrink-0 rounded-md ring-1 ring-white/10' : 'h-10 w-10 shrink-0 rounded-lg ring-1 ring-white/10'} />
   );
 }

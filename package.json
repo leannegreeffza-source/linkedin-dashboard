@@ -1,25 +1,24 @@
 {
-  "name": "linkedin-dashboard",
-  "version": "0.1.0",
+  "name": "turnleft-job-tracker",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "next start"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.78.0",
+    "@upstash/redis": "^1.35.0",
+    "bcryptjs": "^3.0.2",
+    "exceljs": "^4.4.0",
+    "jose": "^6.0.11",
     "lucide-react": "^0.564.0",
     "next": "16.1.6",
-    "next-auth": "^4.24.13",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "eslint": "^9",
-    "eslint-config-next": "16.1.6",
     "tailwindcss": "^4"
   }
 }

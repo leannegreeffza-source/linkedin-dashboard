@@ -1,19 +1,14 @@
-'use client';
-
-import { Inter } from 'next/font/google';
-import { SessionProvider } from 'next-auth/react';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'] });
+export const metadata = {
+  title: 'Turn Left · Job Tracker',
+  description: 'Job management and weekly tracker for Turn Left Media',
+};
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={inter.className}>
-        <SessionProvider>
-          {children}
-        </SessionProvider>
-      </body>
+      <body className="min-h-screen font-sans">{children}</body>
     </html>
   );
 }

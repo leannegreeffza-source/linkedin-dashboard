@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Pencil, Plus, Download, Trash2, CalendarRange, Archive, CheckCircle2, MoreHorizontal, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, Download, Trash2, CalendarRange, Archive, CheckCircle2, MoreHorizontal, AlertTriangle, FileText } from 'lucide-react';
 import { useApp } from './Shell';
 import { useJobs } from './useJobs';
 import JobFormModal from './JobFormModal';
@@ -11,6 +11,7 @@ import { Button, Card, Modal, Field, Input, Select, Textarea, ErrorBox, Priority
 import { SECTIONS, TASK_STATUSES, PRIORITIES, JOB_STATUSES } from '@/lib/constants';
 import { fmtDate, jobStats } from '@/lib/jobs';
 import { timeAgo } from './JobsBoard';
+import ClientReport from './ClientReport';
 
 const TONE = {
   emerald: 'border-t-emerald-500', sky: 'border-t-sky-500', rose: 'border-t-rose-500', amber: 'border-t-amber-500', slate: 'border-t-slate-400',
@@ -24,7 +25,7 @@ const STATUS_SELECT = {
 
 export default function JobDetail({ id }) {
   const router = useRouter();
-  const { isAdmin, notify } = useApp();
+  const { user, isAdmin, notify } = useApp();
   const { suggestions } = useJobs();
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
@@ -32,6 +33,7 @@ export default function JobDetail({ id }) {
   const [taskEdit, setTaskEdit] = useState(null); // {task} or {section}
   const [confirmDel, setConfirmDel] = useState(false);
   const [weekOpen, setWeekOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     apiFetch(`/api/jobs/${id}`).then((d) => setJob(d.job)).catch((e) => setError(e.message));
@@ -89,6 +91,7 @@ export default function JobDetail({ id }) {
             <p className="mt-0.5 text-slate-600">{job.campaignName}</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setReportOpen(true)}><FileText className="h-4 w-4" />Client report</Button>
             <Button variant="secondary" onClick={() => setWeekOpen(true)}><CalendarRange className="h-4 w-4" />Roll to next week</Button>
             <Button variant="secondary" onClick={() => downloadExport(`ids=${job.id}`).catch((e) => notify(e.message, 'error'))}><Download className="h-4 w-4" />Export</Button>
             <Button variant="secondary" onClick={() => setEditOpen(true)}><Pencil className="h-4 w-4" />Edit details</Button>
@@ -137,6 +140,8 @@ export default function JobDetail({ id }) {
           if (await setTasks(tasks, exists ? 'Task updated' : 'Task added')) setTaskEdit(null);
         }}
         onDelete={async (task) => { if (await setTasks(job.tasks.filter((t) => t.id !== task.id), 'Task deleted')) setTaskEdit(null); }} />
+
+      <ClientReport open={reportOpen} onClose={() => setReportOpen(false)} job={job} user={user} notify={notify} />
 
       <JobFormModal open={editOpen} onClose={() => setEditOpen(false)} job={job} suggestions={suggestions}
         onSaved={(j) => { setJob(j); setEditOpen(false); notify('Job details saved'); }} />

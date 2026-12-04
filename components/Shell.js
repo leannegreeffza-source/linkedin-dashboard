@@ -31,44 +31,78 @@ export default function Shell({ user, children }) {
     window.location.href = '/login';
   }
 
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Johannesburg' });
+
   return (
     <Ctx.Provider value={{ user, isAdmin: user.role === 'admin', notify }}>
-      <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950 text-white">
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-6 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
+      <div className="min-h-screen lg:pl-60">
+        {/* Sidebar */}
+        <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col bg-[#0b1220] text-slate-300 lg:flex">
+          <Link href="/" className="flex h-16 items-center gap-2.5 border-b border-white/5 px-5">
             <Logo small />
-            <span className="hidden text-sm font-semibold tracking-wide sm:block">TURN LEFT <span className="font-normal text-slate-400">· Job Tracker</span></span>
+            <span className="leading-tight">
+              <span className="block text-sm font-bold tracking-wider text-white">TURN LEFT</span>
+              <span className="block text-[11px] uppercase tracking-widest text-slate-500">Job Tracker</span>
+            </span>
           </Link>
-          <nav className="flex items-center gap-1">
+          <div className="px-5 pb-2 pt-6 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500">Workspace</div>
+          <nav className="flex flex-col gap-0.5 px-3">
             {nav.map((n) => (
-              <Link key={n.href} href={n.href} className={cx('flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition', n.active ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white')}>
-                <n.icon className="h-4 w-4" /><span className="hidden md:inline">{n.label}</span>
+              <Link key={n.href} href={n.href} className={cx('relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition', n.active ? 'bg-white/[0.07] font-medium text-white' : 'text-slate-400 hover:bg-white/[0.04] hover:text-white')}>
+                {n.active && <span className="absolute -left-3 top-1.5 bottom-1.5 w-[3px] rounded-r bg-brand-500" />}
+                <n.icon className={cx('h-4 w-4', n.active ? 'text-brand-400' : '')} />{n.label}
               </Link>
             ))}
           </nav>
-          <div className="relative ml-auto">
-            <button onClick={() => setMenu((m) => !m)} className="flex items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-white/5">
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-600 text-xs font-semibold">{initials(user.name)}</span>
-              <span className="hidden text-left leading-tight sm:block">
-                <span className="block text-sm">{user.name}</span>
-                <span className="block text-[11px] uppercase tracking-wide text-slate-400">{user.role}</span>
+          <div className="mt-auto border-t border-white/5 p-3">
+            <div className="flex items-center gap-3 rounded-md px-2 py-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-brand-600 text-xs font-semibold text-white">{initials(user.name)}</span>
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate text-sm text-white">{user.name}</span>
+                <span className="block text-[10px] uppercase tracking-wider text-slate-500">{user.role}</span>
               </span>
-              <ChevronDown className="h-4 w-4 text-slate-400" />
-            </button>
-            {menu && (
-              <div className="absolute right-0 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-700 shadow-xl" onMouseLeave={() => setMenu(false)}>
-                <div className="border-b border-slate-100 px-4 py-3 text-xs text-slate-500">{user.email}</div>
-                <button onClick={() => { setPwOpen(true); setMenu(false); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50"><KeyRound className="h-4 w-4" />Change password</button>
-                <button onClick={logout} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50"><LogOut className="h-4 w-4" />Sign out</button>
-              </div>
-            )}
+            </div>
+            <button onClick={() => setPwOpen(true)} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-slate-400 hover:bg-white/[0.04] hover:text-white"><KeyRound className="h-4 w-4" />Change password</button>
+            <button onClick={logout} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-slate-400 hover:bg-white/[0.04] hover:text-rose-300"><LogOut className="h-4 w-4" />Sign out</button>
           </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+        </aside>
+
+        {/* Top bar */}
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+          <div className="flex h-16 items-center gap-4 px-4 sm:px-6">
+            <div className="flex items-center gap-2 lg:hidden"><Logo small /><span className="text-sm font-bold tracking-wider">TURN LEFT</span></div>
+            <nav className="flex items-center gap-1 lg:hidden">
+              {nav.map((n) => (
+                <Link key={n.href} href={n.href} className={cx('rounded-md p-2', n.active ? 'bg-slate-100 text-slate-900' : 'text-slate-500')} title={n.label}><n.icon className="h-4 w-4" /></Link>
+              ))}
+            </nav>
+            <div className="hidden text-sm text-slate-500 lg:block">
+              <span className="font-medium text-slate-900">{nav.find((n) => n.active)?.label || 'Job'}</span>
+              <span className="mx-2 text-slate-300">/</span>{today}
+            </div>
+            <div className="relative ml-auto lg:hidden">
+              <button onClick={() => setMenu((m) => !m)} className="flex items-center gap-1 rounded-md p-1 hover:bg-slate-100">
+                <span className="grid h-7 w-7 place-items-center rounded-md bg-brand-600 text-xs font-semibold text-white">{initials(user.name)}</span>
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              </button>
+              {menu && (
+                <div className="absolute right-0 mt-2 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-700 shadow-xl" onMouseLeave={() => setMenu(false)}>
+                  <div className="border-b border-slate-100 px-4 py-3 text-xs text-slate-500">{user.email}</div>
+                  <button onClick={() => { setPwOpen(true); setMenu(false); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50"><KeyRound className="h-4 w-4" />Change password</button>
+                  <button onClick={logout} className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50"><LogOut className="h-4 w-4" />Sign out</button>
+                </div>
+              )}
+            </div>
+            <div className="ml-auto hidden items-center gap-2 text-xs text-slate-500 lg:flex">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />Live · {user.email}
+            </div>
+          </div>
+        </header>
+        <main className="px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+      </div>
       <ChangePassword open={pwOpen} onClose={() => setPwOpen(false)} notify={notify} />
       {toast && (
-        <div className="fixed bottom-6 right-6 z-[60] flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-2xl">
+        <div className="fixed bottom-6 right-6 z-[60] flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-2xl">
           {toast.kind === 'error' ? <AlertCircle className="h-4 w-4 text-rose-400" /> : <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
           {toast.msg}
         </div>

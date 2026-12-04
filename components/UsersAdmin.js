@@ -47,7 +47,7 @@ export default function UsersAdmin() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Users & Access</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Users & Access</h1>
           <p className="mt-1 text-sm text-slate-500">Only people on this list can sign in. Send each person their own invite link or temporary password.</p>
         </div>
         <Button onClick={() => setAddOpen(true)}><UserPlus className="h-4 w-4" />Add user</Button>

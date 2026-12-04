@@ -7,6 +7,7 @@ import { useJobs } from './useJobs';
 import JobFormModal from './JobFormModal';
 import ImportModal from './ImportModal';
 import { Button, Card, StatusPill, cx, apiFetch, downloadExport } from './ui';
+import { BarList, StackBar, Panel } from './Charts';
 import { PRIORITIES, PRIORITY_RANK } from '@/lib/constants';
 import { jobStats, sortByPriority, fmtDate } from '@/lib/jobs';
 
@@ -46,6 +47,34 @@ export default function JobsBoard() {
       blockedJobs: s.filter((x) => x.s.blockers).length,
       overdue: s.filter((x) => x.s.overdue).length,
       open: s.reduce((n, x) => n + x.s.open, 0),
+    };
+  }, [current]);
+
+  const charts = useMemo(() => {
+    const pColor = { High: '#ec4647', Medium: '#f2a600', Low: '#257de0', None: '#cbd5e1' };
+    const byPriority = PRIORITIES.map((p) => ({ key: p, label: p === 'None' ? 'Not set' : p, value: current.filter((j) => j.priority === p).length, color: pColor[p] }));
+    const owners = {};
+    const status = { 'Not started': 0, 'In Progress': 0, 'On Hold': 0, Completed: 0 };
+    const clients = {};
+    for (const j of current) {
+      for (const t of j.tasks || []) {
+        if (t.section === 'archive') continue;
+        if (status[t.status] != null) status[t.status]++;
+        if (t.status !== 'Completed' && t.owner) for (const o of t.owner.split(/\s*(?:&|,|\/| and )\s*/i).filter(Boolean)) owners[o] = (owners[o] || 0) + 1;
+      }
+      clients[j.client] = (clients[j.client] || 0) + 1;
+    }
+    const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([label, value]) => ({ label, value }));
+    return {
+      byPriority,
+      owners: top(owners, 7),
+      clients: top(clients, 7),
+      status: [
+        { label: 'Not started', value: status['Not started'], color: '#94a3b8' },
+        { label: 'In progress', value: status['In Progress'], color: '#257de0' },
+        { label: 'On hold', value: status['On Hold'], color: '#f2a600' },
+        { label: 'Completed', value: status.Completed, color: '#00b894' },
+      ],
     };
   }, [current]);
 
@@ -92,7 +121,7 @@ export default function JobsBoard() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Current Jobs</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Current Jobs Overview</h1>
           <p className="mt-1 text-sm text-slate-500">Live jobs ranked by priority. Click a job to update its weekly tracker.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -103,14 +132,36 @@ export default function JobsBoard() {
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi icon={Briefcase} label="Current jobs" value={kpis.jobs} onClick={() => { setQuick(''); setStatusF('current'); }} active={!quick} />
-        <Kpi icon={Flame} label="High priority" value={kpis.high} tone="rose" onClick={() => setQuick(quick === 'high' ? '' : 'high')} active={quick === 'high'} />
-        <Kpi icon={AlertTriangle} label="Open blockers" value={kpis.blockers} sub={`${kpis.blockedJobs} job${kpis.blockedJobs === 1 ? '' : 's'} affected`} tone="amber" onClick={() => setQuick(quick === 'blockers' ? '' : 'blockers')} active={quick === 'blockers'} />
-        <Kpi icon={CalendarClock} label="Past end date" value={kpis.overdue} tone="violet" onClick={() => setQuick(quick === 'overdue' ? '' : 'overdue')} active={quick === 'overdue'} />
-        <Kpi icon={ListTodo} label="Open tasks" value={kpis.open} tone="sky" />
+        <Kpi label="Current jobs" value={kpis.jobs} sub="Not completed" accent="#257de0" onClick={() => { setQuick(''); setStatusF('current'); }} active={!quick} />
+        <Kpi label="High priority" value={kpis.high} sub={`${kpis.jobs ? Math.round((kpis.high / kpis.jobs) * 100) : 0}% of current jobs`} accent="#ec4647" onClick={() => setQuick(quick === 'high' ? '' : 'high')} active={quick === 'high'} />
+        <Kpi label="Open blockers" value={kpis.blockers} sub={`${kpis.blockedJobs} job${kpis.blockedJobs === 1 ? '' : 's'} affected`} accent="#f47230" onClick={() => setQuick(quick === 'blockers' ? '' : 'blockers')} active={quick === 'blockers'} />
+        <Kpi label="Past end date" value={kpis.overdue} sub="End date has passed" accent="#6a4ce2" onClick={() => setQuick(quick === 'overdue' ? '' : 'overdue')} active={quick === 'overdue'} />
+        <Kpi label="Open tasks" value={kpis.open} sub="Across current jobs" accent="#00b894" />
       </div>
 
-      <Card className="mt-6">
+      <div className="mt-3 grid gap-3 lg:grid-cols-3">
+        <Panel title="Jobs by priority" sub="Click a bar to filter the list">
+          <BarList rows={charts.byPriority} active={priorityF} onPick={(k) => setPriorityF(priorityF === k ? '' : k)} unit=" jobs" />
+        </Panel>
+        <Panel title="Open tasks by owner" sub="Workload across current jobs">
+          <BarList rows={charts.owners} unit=" open tasks" />
+        </Panel>
+        <Panel title="Task status" sub="All live tasks (archive excluded)">
+          <StackBar parts={charts.status} />
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Most active clients</div>
+            <div className="flex flex-wrap gap-1.5">
+              {charts.clients.map((c) => (
+                <button key={c.label} onClick={() => setQ(q === c.label ? '' : c.label)} className={cx('rounded border px-2 py-0.5 text-xs', q === c.label ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-600 hover:border-slate-300')}>
+                  {c.label} <span className="font-semibold tabular">{c.value}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </Panel>
+      </div>
+
+      <Card className="mt-3">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
           <div className="relative min-w-[220px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -217,17 +268,14 @@ function JobRow({ job, onOpen, onPriority }) {
   );
 }
 
-function Kpi({ icon: Icon, label, value, sub, tone = 'brand', onClick, active }) {
-  const tones = { brand: 'bg-brand-50 text-brand-600', rose: 'bg-rose-50 text-rose-600', amber: 'bg-amber-50 text-amber-600', violet: 'bg-violet-50 text-violet-600', sky: 'bg-sky-50 text-sky-600' };
+function Kpi({ label, value, sub, accent, onClick, active }) {
   const El = onClick ? 'button' : 'div';
   return (
-    <El onClick={onClick} className={cx('rounded-xl border bg-white p-4 text-left shadow-sm transition', onClick && 'hover:border-brand-300', active && onClick ? 'border-brand-400 ring-2 ring-brand-100' : 'border-slate-200/80')}>
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
-        <span className={cx('grid h-7 w-7 place-items-center rounded-lg', tones[tone])}><Icon className="h-3.5 w-3.5" /></span>
-      </div>
-      <div className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular">{value}</div>
-      {sub && <div className="text-[11px] text-slate-400">{sub}</div>}
+    <El onClick={onClick} className={cx('relative overflow-hidden rounded-lg border bg-white px-4 pb-3 pt-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition', onClick && 'hover:border-slate-300', active && onClick ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200')}>
+      <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: accent }} />
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</div>
+      <div className="mt-1.5 text-3xl font-bold tracking-tight text-slate-900 tabular">{value}</div>
+      {sub && <div className="mt-0.5 text-[11px] text-slate-400">{sub}</div>}
     </El>
   );
 }

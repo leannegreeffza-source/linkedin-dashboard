@@ -47,7 +47,7 @@ export default function DatabaseView() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Database</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Database</h1>
           <p className="mt-1 text-sm text-slate-500">Every job ever logged, sorted by client — including completed work.</p>
         </div>
         <ExportMenu onPick={(k) => ex(k === 'view' ? `ids=${clients.flatMap((c) => c.jobs.map((j) => j.id)).join(',')}` : `scope=${k}`)}

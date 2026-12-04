@@ -32,7 +32,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide }
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-[2px] sm:p-8" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={cx('w-full rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5', wide ? 'max-w-3xl' : 'max-w-lg')}>
+      <div className={cx('w-full rounded-xl bg-white shadow-2xl ring-1 ring-slate-900/5', wide ? 'max-w-3xl' : 'max-w-lg')}>
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">{title}</h2>
@@ -96,7 +96,7 @@ export function StatusPill({ value }) {
 }
 
 export function Card({ className, children }) {
-  return <div className={cx('rounded-xl border border-slate-200/80 bg-white shadow-sm', className)}>{children}</div>;
+  return <div className={cx('rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]', className)}>{children}</div>;
 }
 
 export function ErrorBox({ children }) {

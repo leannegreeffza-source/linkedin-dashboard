@@ -3,6 +3,7 @@ import { api, jsonError } from '@/lib/auth';
 import { hGetAll, hSetMany, newId } from '@/lib/store';
 import { parseTrackerWorkbook } from '@/lib/importTracker';
 import { jobKey } from '@/lib/jobs';
+import { logActivity } from '@/lib/audit';
 
 // POST multipart: file=<xlsx>, mode=preview|merge|skip
 // merge = update existing jobs with the same job number (tasks replaced) and add new ones
@@ -48,5 +49,7 @@ export const POST = api(async (req, _ctx, user) => {
     }
   }
   await hSetMany('jobs', writes);
+  await logActivity({ user, job: null, action: 'import', summary: `Loaded jobs from Excel: ${added} added, ${updated} updated${skipped ? `, ${skipped} skipped` : ''}`,
+    lines: writes.map(([, j]) => ({ kind: 'job', text: `${j.jobNumber} · ${j.client} · ${j.campaignName}` })) });
   return NextResponse.json({ added, updated, skipped });
 }, { admin: true });

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { api, jsonError } from '@/lib/auth';
 import { hGet, hGetAll, hSet, hDel } from '@/lib/store';
 import { cleanJobInput, jobKey } from '@/lib/jobs';
+import { logActivity, diffJob } from '@/lib/audit';
 
 export const GET = api(async (_req, { params }) => {
   const { id } = await params;
@@ -35,14 +36,25 @@ export const PUT = api(async (req, { params }, user) => {
 
   const job = { ...existing, ...input, id, rank: body.rank ?? existing.rank, updatedAt: new Date().toISOString(), updatedBy: user.name };
   await hSet('jobs', id, job);
+  const { lines, stats } = diffJob(existing, job);
+  if (lines.length) {
+    const rollover = body._action === 'rollover';
+    await logActivity({
+      user, job, lines, stats,
+      action: rollover ? 'rollover' : 'updated',
+      summary: rollover ? 'Rolled job to next week' : `Updated job (${lines.length} change${lines.length === 1 ? '' : 's'})`,
+    });
+  }
   return NextResponse.json({ job });
 });
 
 // Admin only.
-export const DELETE = api(async (_req, { params }) => {
+export const DELETE = api(async (_req, { params }, user) => {
   const { id } = await params;
   const existing = await hGet('jobs', id);
   if (!existing) return jsonError('Job not found.', 404);
   await hDel('jobs', id);
+  await logActivity({ user, job: existing, action: 'deleted', summary: 'Deleted job', stats: { deleted: (existing.tasks || []).length },
+    lines: [{ kind: 'job', text: `${existing.jobNumber} · ${existing.client} · ${existing.campaignName} (${(existing.tasks || []).length} tasks removed)` }] });
   return NextResponse.json({ ok: true });
 }, { admin: true });

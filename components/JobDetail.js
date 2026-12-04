@@ -50,7 +50,7 @@ export default function JobDetail({ id }) {
     }
   }
 
-  const setTasks = (tasks, msg) => save({ tasks }, msg);
+  const setTasks = (tasks, msg, extra = {}) => save({ tasks, ...extra }, msg);
   const updateTask = (t, patch, msg) => setTasks(job.tasks.map((x) => (x.id === t.id ? { ...x, ...patch } : x)), msg);
 
   async function deleteJob() {
@@ -64,7 +64,7 @@ export default function JobDetail({ id }) {
       if (t.section === 'next') return { ...t, section: 'done' };
       return t;
     });
-    if (await setTasks(tasks, 'Rolled over to the new week')) setWeekOpen(false);
+    if (await setTasks(tasks, 'Rolled over to the new week', { _action: 'rollover' })) setWeekOpen(false);
   }
 
   const stats = useMemo(() => (job ? jobStats(job) : null), [job]);

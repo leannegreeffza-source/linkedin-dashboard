@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutList, Database, Users, LogOut, KeyRound, ChevronDown, CheckCircle2, AlertCircle } from 'lucide-react';
+import { LayoutList, Database, Users, History, LogOut, KeyRound, ChevronDown, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Logo } from './AuthFrame';
 import { cx, Modal, Button, Field, Input, ErrorBox, apiFetch } from './ui';
 
@@ -23,7 +23,10 @@ export default function Shell({ user, children }) {
   const nav = [
     { href: '/', label: 'Current Jobs', icon: LayoutList, active: pathname === '/' || pathname.startsWith('/jobs') },
     { href: '/database', label: 'Database', icon: Database, active: pathname.startsWith('/database') },
-    ...(user.role === 'admin' ? [{ href: '/admin/users', label: 'Users & Access', icon: Users, active: pathname.startsWith('/admin') }] : []),
+    ...(user.role === 'admin' ? [
+      { href: '/admin/activity', label: 'Activity Report', icon: History, active: pathname.startsWith('/admin/activity') },
+      { href: '/admin/users', label: 'Users & Access', icon: Users, active: pathname.startsWith('/admin/users') },
+    ] : []),
   ];
 
   async function logout() {

@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Pencil, Plus, Download, Trash2, CalendarRange, Archive, CheckCircle2, MoreHorizontal, AlertTriangle } from 'lucide-react';
@@ -88,7 +89,7 @@ export default function JobDetail({ id }) {
             <p className="mt-0.5 text-slate-600">{job.campaignName}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setWeekOpen(true)}><CalendarRange className="h-4 w-4" />New week</Button>
+            <Button variant="secondary" onClick={() => setWeekOpen(true)}><CalendarRange className="h-4 w-4" />Roll to next week</Button>
             <Button variant="secondary" onClick={() => downloadExport(`ids=${job.id}`).catch((e) => notify(e.message, 'error'))}><Download className="h-4 w-4" />Export</Button>
             <Button variant="secondary" onClick={() => setEditOpen(true)}><Pencil className="h-4 w-4" />Edit details</Button>
             {isAdmin && <Button variant="danger" onClick={() => setConfirmDel(true)}><Trash2 className="h-4 w-4" />Delete</Button>}
@@ -140,7 +141,7 @@ export default function JobDetail({ id }) {
       <JobFormModal open={editOpen} onClose={() => setEditOpen(false)} job={job} suggestions={suggestions}
         onSaved={(j) => { setJob(j); setEditOpen(false); notify('Job details saved'); }} />
 
-      <Modal open={weekOpen} onClose={() => setWeekOpen(false)} title="Start a new week?"
+      <Modal open={weekOpen} onClose={() => setWeekOpen(false)} title="Roll this job to next week?"
         footer={<><Button variant="secondary" onClick={() => setWeekOpen(false)}>Cancel</Button><Button onClick={newWeek}>Roll over</Button></>}>
         <ul className="space-y-2 text-sm text-slate-600">
           <li>• Completed tasks in <b>Done this week</b> move to the <b>Archive</b>.</li>
@@ -221,24 +222,62 @@ function Section({ sec, tasks, isAdmin, onAdd, onEdit, onStatus, onMove, onDelet
   );
 }
 
+// Week-to-week moves offered first in the "..." menu.
+const WEEK_MOVES = {
+  done: [['next', '📅', 'Push to next week'], ['todo', '♣', 'Move to still to be done']],
+  next: [['done', '✅', 'Bring into this week'], ['todo', '♣', 'Move to still to be done']],
+  todo: [['done', '✅', 'Do this week'], ['next', '📅', 'Schedule for next week']],
+  blockers: [['done', '✅', 'Unblocked — do this week'], ['next', '📅', 'Unblocked — next week']],
+  archive: [['done', '✅', 'Reopen in this week'], ['next', '📅', 'Reopen for next week']],
+};
+
 function RowMenu({ task, isAdmin, onEdit, onMove, onDelete }) {
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
+  const btn = useRef(null);
+  const menu = useRef(null);
+
+  useEffect(() => {
+    if (!pos) return;
+    const close = (e) => { if (!menu.current?.contains(e.target) && !btn.current?.contains(e.target)) setPos(null); };
+    const shut = () => setPos(null);
+    document.addEventListener('mousedown', close);
+    window.addEventListener('scroll', shut, true);
+    window.addEventListener('resize', shut);
+    return () => { document.removeEventListener('mousedown', close); window.removeEventListener('scroll', shut, true); window.removeEventListener('resize', shut); };
+  }, [pos]);
+
+  function toggle() {
+    if (pos) return setPos(null);
+    const r = btn.current.getBoundingClientRect();
+    const h = 380; // approx menu height
+    const top = r.bottom + h > window.innerHeight ? Math.max(8, r.top - h) : r.bottom + 4;
+    setPos({ top, left: Math.max(8, r.right - 240) });
+  }
+  const run = (fn) => { setPos(null); fn(); };
+  const quick = WEEK_MOVES[task.section] || [];
+  const quickKeys = new Set(quick.map((q) => q[0]));
+
   return (
-    <div className="relative" onMouseLeave={() => setOpen(false)}>
-      <button onClick={() => setOpen((o) => !o)} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Task actions"><MoreHorizontal className="h-4 w-4" /></button>
-      {open && (
-        <div className="absolute right-0 z-20 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
-          <MenuItem onClick={() => { setOpen(false); onEdit(task); }}><Pencil className="h-3.5 w-3.5" />Edit</MenuItem>
-          {task.section !== 'archive' && <MenuItem onClick={() => { setOpen(false); onMove(task, 'archive'); }}><Archive className="h-3.5 w-3.5" />Complete & archive</MenuItem>}
+    <>
+      <button ref={btn} onClick={toggle} className={cx('rounded-md p-1 hover:bg-slate-100 hover:text-slate-700', pos ? 'bg-slate-100 text-slate-700' : 'text-slate-400')} aria-label="Task actions"><MoreHorizontal className="h-4 w-4" /></button>
+      {pos && createPortal(
+        <div ref={menu} style={{ top: pos.top, left: pos.left }} className="fixed z-[70] w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl">
+          <div className="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Week</div>
+          {quick.map(([key, icon, label]) => (
+            <MenuItem key={key} onClick={() => run(() => onMove(task, key))}><span className="w-3.5 text-center text-xs">{icon}</span>{label}</MenuItem>
+          ))}
+          {task.section !== 'archive' && <MenuItem onClick={() => run(() => onMove(task, 'archive'))}><Archive className="h-3.5 w-3.5" />Complete & archive</MenuItem>}
           <div className="my-1 border-t border-slate-100" />
           <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Move to</div>
-          {SECTIONS.filter((s) => s.key !== task.section).map((s) => (
-            <MenuItem key={s.key} onClick={() => { setOpen(false); onMove(task, s.key); }}><span className="w-3.5 text-center text-xs">{s.icon}</span>{s.label}</MenuItem>
+          {SECTIONS.filter((x) => x.key !== task.section && !quickKeys.has(x.key) && x.key !== 'archive').map((x) => (
+            <MenuItem key={x.key} onClick={() => run(() => onMove(task, x.key))}><span className="w-3.5 text-center text-xs">{x.icon}</span>{x.label}</MenuItem>
           ))}
-          {isAdmin && <><div className="my-1 border-t border-slate-100" /><MenuItem danger onClick={() => { setOpen(false); onDelete(task); }}><Trash2 className="h-3.5 w-3.5" />Delete task</MenuItem></>}
-        </div>
+          <MenuItem onClick={() => run(() => onEdit(task))}><Pencil className="h-3.5 w-3.5" />Edit task</MenuItem>
+          {isAdmin && <><div className="my-1 border-t border-slate-100" /><MenuItem danger onClick={() => run(() => onDelete(task))}><Trash2 className="h-3.5 w-3.5" />Delete task</MenuItem></>}
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   );
 }
 

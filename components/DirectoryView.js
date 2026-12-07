@@ -118,7 +118,7 @@ async function fetchExport(type, notify) {
   } catch (e) { notify(e.message, 'error'); }
 }
 
-function RecordModal({ type, record, dir, isAdmin, jobs, onClose, onSaved, notify }) {
+export function RecordModal({ type, record, dir, isAdmin, jobs, onClose, onSaved, notify }) {
   const cfg = DIRECTORY[type];
   const [f, setF] = useState({});
   const [error, setError] = useState('');

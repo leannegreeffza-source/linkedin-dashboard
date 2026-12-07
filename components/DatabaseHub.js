@@ -1,10 +1,11 @@
 'use client';
+import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Briefcase, Building2, Contact, Users, Truck } from 'lucide-react';
 import { useApp } from './Shell';
 import { useJobs } from './useJobs';
 import DatabaseView from './DatabaseView';
-import DirectoryView, { useDirectory } from './DirectoryView';
+import DirectoryView, { useDirectory, RecordModal } from './DirectoryView';
 import { cx, apiFetch } from './ui';
 
 const TABS = [
@@ -19,7 +20,8 @@ export default function DatabaseHub() {
   const router = useRouter();
   const params = useSearchParams();
   const tab = TABS.find((t) => t.key === params.get('tab')) || TABS[0];
-  const { notify } = useApp();
+  const { notify, isAdmin } = useApp();
+  const [clientEdit, setClientEdit] = useState(null);
   const jobsState = useJobs();
   const { data: dir, reload } = useDirectory();
 
@@ -51,9 +53,12 @@ export default function DatabaseHub() {
 
       <div className="mt-4">
         {tab.key === 'jobs'
-          ? <DatabaseView jobsState={jobsState} />
+          ? <DatabaseView jobsState={jobsState} companies={dir?.companies || []} onAddClient={() => setClientEdit({})} onOpenClient={(c) => setClientEdit(c)} />
           : <DirectoryView key={tab.key} type={tab.key} dir={dir} reload={reload} jobs={jobsState.jobs} onSeed={seed} />}
       </div>
+
+      <RecordModal type="companies" record={clientEdit} dir={dir} isAdmin={isAdmin} jobs={jobsState.jobs} notify={notify}
+        onClose={() => setClientEdit(null)} onSaved={(msg) => { setClientEdit(null); notify(msg); reload(); }} />
     </div>
   );
 }

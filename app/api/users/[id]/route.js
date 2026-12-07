@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { api, jsonError, publicUser, normEmail, findUserByEmail } from '@/lib/auth';
 import { hGet, hGetAll, hSet, hDel } from '@/lib/store';
+import { logActivity } from '@/lib/audit';
 
 async function otherActiveAdmins(id) {
   return (await hGetAll('users')).filter((u) => u.id !== id && u.role === 'admin' && u.active).length;
@@ -49,5 +50,7 @@ export const DELETE = api(async (_req, { params }, admin) => {
   if (id === admin.id) return jsonError("You can't delete your own account.");
   if (user.role === 'admin' && !(await otherActiveAdmins(id))) return jsonError('There must always be at least one active admin.');
   await hDel('users', id);
+  for (const inv of await hGetAll('invites')) if (inv.userId === id) await hDel('invites', inv.token);
+  await logActivity({ user: admin, job: null, action: 'deleted', summary: `Deleted user ${user.name}`, lines: [{ kind: 'user', text: `${user.name} (${user.email}, ${user.role}) deleted` }] });
   return NextResponse.json({ ok: true });
 }, { admin: true });

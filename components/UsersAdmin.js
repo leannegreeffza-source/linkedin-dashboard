@@ -34,7 +34,7 @@ export default function UsersAdmin() {
     } catch (e) { notify(e.message, 'error'); }
   }
   async function remove(u) {
-    try { await apiFetch(`/api/users/${u.id}`, { method: 'DELETE' }); notify(`${u.name} removed`); setConfirm(null); load(); }
+    try { await apiFetch(`/api/users/${u.id}`, { method: 'DELETE' }); notify(`${u.name} deleted`); setConfirm(null); load(); }
     catch (e) { notify(e.message, 'error'); }
   }
 
@@ -90,6 +90,7 @@ export default function UsersAdmin() {
                         ? <Button variant="secondary" size="sm" onClick={() => issue(u, 'link')}><Link2 className="h-3.5 w-3.5" />{u.hasPassword ? 'Reset link' : 'Invite link'}</Button>
                         : <Button variant="secondary" size="sm" onClick={() => patch(u, { active: true }, `Access restored for ${u.name}`)}><RotateCcw className="h-3.5 w-3.5" />Restore access</Button>}
                       {u.active && !self && <Button variant="danger" size="sm" onClick={() => setRevoke(u)}><Ban className="h-3.5 w-3.5" />Revoke</Button>}
+                      {!self && <button onClick={() => setConfirm(u)} title={`Delete ${u.name}`} className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>}
                       <UserMenu u={u} self={self}
                         onPassword={() => issue(u, 'password')}
                         onEdit={() => setEdit(u)}
@@ -105,7 +106,8 @@ export default function UsersAdmin() {
       </Card>
 
       <AddUser open={addOpen} onClose={() => setAddOpen(false)} onCreated={(d) => { setAddOpen(false); setCreds(d); load(); }} />
-      <Credentials creds={creds} emailOn={emailOn} inviter={me.name} onClose={() => setCreds(null)} notify={notify} />
+      <Credentials creds={creds} emailOn={emailOn} inviter={me.name} onClose={() => setCreds(null)} notify={notify}
+        onDelete={(u) => { setCreds(null); setConfirm(u); }} />
       <EditUser user={edit} self={edit?.id === me.id} onClose={() => setEdit(null)} onSaved={(msg) => { setEdit(null); notify(msg); load(); }} />
       <Modal open={Boolean(revoke)} onClose={() => setRevoke(null)} title={`Revoke access for ${revoke?.name}?`}
         footer={<><Button variant="secondary" onClick={() => setRevoke(null)}>Cancel</Button><Button variant="danger" onClick={() => { patch(revoke, { active: false }, `Access revoked for ${revoke.name}`); setRevoke(null); }}><Ban className="h-4 w-4" />Revoke access</Button></>}>
@@ -115,9 +117,9 @@ export default function UsersAdmin() {
           <li>• Their account and history stay, so you can <b>Restore access</b> later.</li>
         </ul>
       </Modal>
-      <Modal open={Boolean(confirm)} onClose={() => setConfirm(null)} title={`Remove ${confirm?.name}?`}
-        footer={<><Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button><Button variant="danger" onClick={() => remove(confirm)}>Remove user</Button></>}>
-        <p className="text-sm text-slate-600">They will lose access immediately. Jobs they created or updated are kept. To block access but keep the account, use Revoke instead.</p>
+      <Modal open={Boolean(confirm)} onClose={() => setConfirm(null)} title={`Delete ${confirm?.name}?`}
+        footer={<><Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button><Button variant="danger" onClick={() => remove(confirm)}>Delete user</Button></>}>
+        <p className="text-sm text-slate-600">{confirm?.email} is removed completely and can no longer sign in. Any invite link sent to them stops working. Jobs they created or updated are kept. To block someone but keep their account, use Revoke instead.</p>
       </Modal>
     </div>
   );
@@ -143,7 +145,7 @@ function UserMenu({ u, self, onPassword, onEdit, onUnlock, onDelete }) {
           <button className={item} onClick={onEdit}><Pencil className="h-3.5 w-3.5" />Edit name / email</button>
           {u.active && <button className={item} onClick={onPassword}><KeyRound className="h-3.5 w-3.5" />Set temporary password</button>}
           {u.lockedUntil > Date.now() && <button className={item} onClick={onUnlock}><Unlock className="h-3.5 w-3.5" />Unlock account</button>}
-          {!self && <button className={cx(item, 'text-rose-600 hover:bg-rose-50')} onClick={onDelete}><Trash2 className="h-3.5 w-3.5" />Remove user</button>}
+          {!self && <button className={cx(item, 'text-rose-600 hover:bg-rose-50')} onClick={onDelete}><Trash2 className="h-3.5 w-3.5" />Delete user</button>}
         </div>
       )}
     </div>
@@ -173,7 +175,7 @@ function AddUser({ open, onClose, onCreated }) {
   );
 }
 
-function Credentials({ creds, emailOn, inviter, onClose, notify }) {
+function Credentials({ creds, emailOn, inviter, onClose, notify, onDelete }) {
   const [copied, setCopied] = useState('');
   const [sending, setSending] = useState(false);
   if (!creds) return null;
@@ -194,7 +196,10 @@ function Credentials({ creds, emailOn, inviter, onClose, notify }) {
   return (
     <Modal open onClose={onClose} title={link ? `Invite link for ${user.name}` : `Temporary password for ${user.name}`}
       subtitle={link ? 'Valid for 7 days and works once. Any older link for this person no longer works.' : "Shown only once. They can change it from their account menu after signing in."}
-      footer={<Button variant="secondary" onClick={onClose}>Done</Button>}>
+      footer={<>
+        {!user.hasPassword && <button onClick={() => onDelete(user)} className="mr-auto text-sm text-rose-600 hover:underline">Created by mistake? Delete this user</button>}
+        <Button variant="secondary" onClick={onClose}>Done</Button>
+      </>}>
       <div className="space-y-3">
         {link && <SecretRow label="Invite link" value={link} copied={copied === 'link'} onCopy={() => copy(link, 'link')} />}
         {password && <>

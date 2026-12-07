@@ -1,2 +1,5 @@
-import DatabaseView from '@/components/DatabaseView';
-export default function Page() { return <DatabaseView />; }
+import { Suspense } from 'react';
+import DatabaseHub from '@/components/DatabaseHub';
+export default function Page() {
+  return <Suspense fallback={null}><DatabaseHub /></Suspense>;
+}

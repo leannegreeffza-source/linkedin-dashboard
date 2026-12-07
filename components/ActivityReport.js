@@ -13,6 +13,7 @@ const ACTION_STYLE = {
   rollover: ['Rolled week', 'bg-violet-50 text-violet-700 ring-violet-200'],
   deleted: ['Deleted', 'bg-rose-50 text-rose-700 ring-rose-200'],
   import: ['Import', 'bg-slate-100 text-slate-700 ring-slate-200'],
+  directory: ['Directory', 'bg-amber-50 text-amber-700 ring-amber-200'],
 };
 
 const sast = (iso) => new Date(new Date(iso).getTime() + 2 * 3600 * 1000);

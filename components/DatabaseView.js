@@ -3,15 +3,14 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, ChevronRight, Download, Building2, AlertTriangle } from 'lucide-react';
 import { useApp } from './Shell';
-import { useJobs } from './useJobs';
 import { ExportMenu } from './JobsBoard';
 import { Card, StatusPill, PriorityPill, cx, downloadExport } from './ui';
 import { fmtDate, jobStats, jobNum } from '@/lib/jobs';
 
-export default function DatabaseView() {
+export default function DatabaseView({ jobsState }) {
   const router = useRouter();
   const { notify } = useApp();
-  const { jobs, error } = useJobs();
+  const { jobs, error } = jobsState;
   const [q, setQ] = useState('');
   const [statusF, setStatusF] = useState('all');
   const [open, setOpen] = useState({});
@@ -45,16 +44,7 @@ export default function DatabaseView() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Database</h1>
-          <p className="mt-1 text-sm text-slate-500">Every job ever logged, sorted by client — including completed work.</p>
-        </div>
-        <ExportMenu onPick={(k) => ex(k === 'view' ? `ids=${clients.flatMap((c) => c.jobs.map((j) => j.id)).join(',')}` : `scope=${k}`)}
-          items={[['all', 'All jobs', 'Full database'], ['view', 'This view', 'Only the clients and jobs shown'], ['current', 'Current jobs', 'Everything not completed']]} />
-      </div>
-
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[240px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search clients, jobs, campaigns, people…" className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100" />
@@ -64,6 +54,8 @@ export default function DatabaseView() {
         </select>
         <button onClick={toggleAll} className="h-9 rounded-lg px-3 text-sm text-slate-600 hover:bg-slate-100">{allOpen ? 'Collapse all' : 'Expand all'}</button>
         <span className="ml-auto text-xs text-slate-400 tabular">{clients.length} clients · {clients.reduce((n, c) => n + c.jobs.length, 0)} jobs</span>
+        <ExportMenu onPick={(k) => ex(k === 'view' ? `ids=${clients.flatMap((c) => c.jobs.map((j) => j.id)).join(',')}` : `scope=${k}`)}
+          items={[['all', 'All jobs', 'Full database'], ['view', 'This view', 'Only the clients and jobs shown'], ['current', 'Current jobs', 'Everything not completed']]} />
       </div>
 
       {error && <div className="mt-4 text-sm text-rose-600">{error}</div>}

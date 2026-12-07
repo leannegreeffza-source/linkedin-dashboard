@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { UserPlus, Link2, KeyRound, Mail, Copy, Check, Shield, User, MoreHorizontal, Trash2, Ban, RotateCcw, Unlock } from 'lucide-react';
+import { UserPlus, Link2, KeyRound, Mail, Copy, Check, Shield, User, MoreHorizontal, Trash2, Ban, RotateCcw, Unlock, Pencil } from 'lucide-react';
 import { useApp } from './Shell';
 import { Button, Card, Modal, Field, Input, Select, ErrorBox, cx, apiFetch } from './ui';
 import { inviteMessage } from '@/lib/mail';
@@ -13,6 +13,8 @@ export default function UsersAdmin() {
   const [addOpen, setAddOpen] = useState(false);
   const [creds, setCreds] = useState(null); // {user, link?, password?}
   const [confirm, setConfirm] = useState(null);
+  const [revoke, setRevoke] = useState(null);
+  const [edit, setEdit] = useState(null);
 
   async function load() {
     try { const d = await apiFetch('/api/users'); setUsers(d.users); setEmailOn(d.emailConfigured); }
@@ -37,7 +39,7 @@ export default function UsersAdmin() {
   }
 
   const status = (u) => {
-    if (!u.active) return ['Deactivated', 'bg-slate-100 text-slate-500 ring-slate-200'];
+    if (!u.active) return ['Access revoked', 'bg-rose-50 text-rose-700 ring-rose-200'];
     if (u.lockedUntil && u.lockedUntil > Date.now()) return ['Locked', 'bg-rose-50 text-rose-700 ring-rose-200'];
     if (!u.hasPassword) return ['Invite pending', 'bg-amber-50 text-amber-700 ring-amber-200'];
     return ['Active', 'bg-emerald-50 text-emerald-700 ring-emerald-200'];
@@ -73,6 +75,7 @@ export default function UsersAdmin() {
                   <td className="px-5 py-3">
                     <div className="font-medium text-slate-900">{u.name}{self && <span className="ml-2 text-xs font-normal text-slate-400">(you)</span>}</div>
                     <div className="text-xs text-slate-500">{u.email}</div>
+                    {!u.active && u.revokedAt && <div className="text-[11px] text-rose-500">Revoked {timeAgo(u.revokedAt)}{u.revokedBy ? ` by ${u.revokedBy}` : ''}</div>}
                   </td>
                   <td className="px-3 py-3">
                     <select value={u.role} disabled={self} onChange={(e) => patch(u, { role: e.target.value }, `${u.name} is now ${e.target.value === 'admin' ? 'an admin' : 'a user'}`)} className="h-8 rounded-lg border border-slate-200 bg-white pl-2 pr-7 text-sm disabled:bg-slate-50 disabled:text-slate-500">
@@ -83,10 +86,13 @@ export default function UsersAdmin() {
                   <td className="px-3 py-3 text-slate-500">{u.lastLogin ? timeAgo(u.lastLogin) : 'Never'}</td>
                   <td className="px-5 py-3">
                     <div className="flex items-center justify-end gap-1">
-                      <Button variant="secondary" size="sm" onClick={() => issue(u, 'link')} disabled={!u.active}><Link2 className="h-3.5 w-3.5" />{u.hasPassword ? 'Reset link' : 'Invite link'}</Button>
+                      {u.active
+                        ? <Button variant="secondary" size="sm" onClick={() => issue(u, 'link')}><Link2 className="h-3.5 w-3.5" />{u.hasPassword ? 'Reset link' : 'Invite link'}</Button>
+                        : <Button variant="secondary" size="sm" onClick={() => patch(u, { active: true }, `Access restored for ${u.name}`)}><RotateCcw className="h-3.5 w-3.5" />Restore access</Button>}
+                      {u.active && !self && <Button variant="danger" size="sm" onClick={() => setRevoke(u)}><Ban className="h-3.5 w-3.5" />Revoke</Button>}
                       <UserMenu u={u} self={self}
                         onPassword={() => issue(u, 'password')}
-                        onToggle={() => patch(u, { active: !u.active }, u.active ? `${u.name} deactivated` : `${u.name} reactivated`)}
+                        onEdit={() => setEdit(u)}
                         onUnlock={() => patch(u, { unlock: true }, `${u.name} unlocked`)}
                         onDelete={() => setConfirm(u)} />
                     </div>
@@ -100,9 +106,18 @@ export default function UsersAdmin() {
 
       <AddUser open={addOpen} onClose={() => setAddOpen(false)} onCreated={(d) => { setAddOpen(false); setCreds(d); load(); }} />
       <Credentials creds={creds} emailOn={emailOn} inviter={me.name} onClose={() => setCreds(null)} notify={notify} />
+      <EditUser user={edit} self={edit?.id === me.id} onClose={() => setEdit(null)} onSaved={(msg) => { setEdit(null); notify(msg); load(); }} />
+      <Modal open={Boolean(revoke)} onClose={() => setRevoke(null)} title={`Revoke access for ${revoke?.name}?`}
+        footer={<><Button variant="secondary" onClick={() => setRevoke(null)}>Cancel</Button><Button variant="danger" onClick={() => { patch(revoke, { active: false }, `Access revoked for ${revoke.name}`); setRevoke(null); }}><Ban className="h-4 w-4" />Revoke access</Button></>}>
+        <ul className="space-y-1.5 text-sm text-slate-600">
+          <li>• They are signed out straight away and can't sign in again.</li>
+          <li>• Any invite or reset links sent to them stop working.</li>
+          <li>• Their account and history stay, so you can <b>Restore access</b> later.</li>
+        </ul>
+      </Modal>
       <Modal open={Boolean(confirm)} onClose={() => setConfirm(null)} title={`Remove ${confirm?.name}?`}
         footer={<><Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button><Button variant="danger" onClick={() => remove(confirm)}>Remove user</Button></>}>
-        <p className="text-sm text-slate-600">They will lose access immediately. Jobs they created or updated are kept. To pause access instead, use Deactivate.</p>
+        <p className="text-sm text-slate-600">They will lose access immediately. Jobs they created or updated are kept. To block access but keep the account, use Revoke instead.</p>
       </Modal>
     </div>
   );
@@ -117,7 +132,7 @@ function RoleCard({ icon: Icon, title, text }) {
   );
 }
 
-function UserMenu({ u, self, onPassword, onToggle, onUnlock, onDelete }) {
+function UserMenu({ u, self, onPassword, onEdit, onUnlock, onDelete }) {
   const [open, setOpen] = useState(false);
   const item = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50';
   return (
@@ -125,9 +140,9 @@ function UserMenu({ u, self, onPassword, onToggle, onUnlock, onDelete }) {
       <button onClick={() => setOpen((o) => !o)} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><MoreHorizontal className="h-4 w-4" /></button>
       {open && (
         <div className="absolute right-0 z-20 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl" onClick={() => setOpen(false)}>
+          <button className={item} onClick={onEdit}><Pencil className="h-3.5 w-3.5" />Edit name / email</button>
           {u.active && <button className={item} onClick={onPassword}><KeyRound className="h-3.5 w-3.5" />Set temporary password</button>}
           {u.lockedUntil > Date.now() && <button className={item} onClick={onUnlock}><Unlock className="h-3.5 w-3.5" />Unlock account</button>}
-          {!self && <button className={item} onClick={onToggle}>{u.active ? <><Ban className="h-3.5 w-3.5" />Deactivate</> : <><RotateCcw className="h-3.5 w-3.5" />Reactivate</>}</button>}
           {!self && <button className={cx(item, 'text-rose-600 hover:bg-rose-50')} onClick={onDelete}><Trash2 className="h-3.5 w-3.5" />Remove user</button>}
         </div>
       )}
@@ -208,3 +223,35 @@ function SecretRow({ label, value, mono, copied, onCopy }) {
   );
 }
 
+
+function EditUser({ user, self, onClose, onSaved }) {
+  const [f, setF] = useState({ name: '', email: '' });
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (user) { setF({ name: user.name, email: user.email }); setError(''); } }, [user]);
+  if (!user) return null;
+  const emailChanged = f.email.trim().toLowerCase() !== user.email;
+  async function save() {
+    setSaving(true); setError('');
+    try {
+      await apiFetch(`/api/users/${user.id}`, { method: 'PATCH', body: f });
+      onSaved(emailChanged ? `Email changed to ${f.email.trim().toLowerCase()}` : 'User updated');
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+  return (
+    <Modal open onClose={onClose} title={`Edit ${user.name}`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={saving}>Save</Button></>}>
+      <div className="space-y-4">
+        <Field label="Full name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="Email (used to sign in)"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        {emailChanged && (
+          <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            {self ? 'You will sign in with the new email from now on. Your password stays the same.'
+              : `${user.name} will be signed out and must sign in with the new email. Their password stays the same. Send them a reset link if they need a new one.`}
+          </div>
+        )}
+        <ErrorBox>{error}</ErrorBox>
+      </div>
+    </Modal>
+  );
+}

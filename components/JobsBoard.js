@@ -10,6 +10,7 @@ import { Button, Card, StatusPill, cx, apiFetch, downloadExport } from './ui';
 import { BarList, StackBar, Panel } from './Charts';
 import { PRIORITIES, PRIORITY_RANK } from '@/lib/constants';
 import { jobStats, sortByPriority, fmtDate } from '@/lib/jobs';
+import { splitPeople, isPersonName } from '@/lib/directory';
 
 const PRIORITY_GROUP = {
   High: { label: 'High priority', bar: 'bg-rose-500', text: 'text-rose-700' },
@@ -26,17 +27,26 @@ const PRIORITY_SELECT = {
 
 export default function JobsBoard() {
   const router = useRouter();
-  const { isAdmin, notify } = useApp();
+  const { user, isAdmin, notify } = useApp();
   const { jobs, error, upsert, reload, suggestions } = useJobs();
   const [q, setQ] = useState('');
   const [statusF, setStatusF] = useState('current');
   const [priorityF, setPriorityF] = useState('');
   const [leadF, setLeadF] = useState('');
   const [quick, setQuick] = useState(''); // '', 'blockers', 'overdue'
+  const [ownerF, setOwnerF] = useState('');
+  const [mine, setMineState] = useState(false);
+  const [aliases, setAliases] = useState(() => myAliases(user, null));
+  useEffect(() => { try { setMineState(localStorage.getItem('jt_mine') === '1'); } catch {} }, []);
+  useEffect(() => {
+    apiFetch('/api/directory/staff').then((d) => setAliases(myAliases(user, d.items.find((x) => x.email && x.email === user.email)))).catch(() => {});
+  }, [user]);
+  const setMine = (v) => { setMineState(v); try { localStorage.setItem('jt_mine', v ? '1' : '0'); } catch {} };
+  const isMine = (j) => isAssociated(j, aliases);
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
-  const current = useMemo(() => (jobs || []).filter((j) => j.status !== 'Completed'), [jobs]);
+  const current = useMemo(() => (jobs || []).filter((j) => j.status !== 'Completed' && (!mine || isMine(j))), [jobs, mine, aliases]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const kpis = useMemo(() => {
     const s = current.map((j) => ({ j, s: jobStats(j) }));
@@ -60,14 +70,14 @@ export default function JobsBoard() {
       for (const t of j.tasks || []) {
         if (t.section === 'archive') continue;
         if (status[t.status] != null) status[t.status]++;
-        if (t.status !== 'Completed' && t.owner) for (const o of t.owner.split(/\s*(?:&|,|\/| and )\s*/i).filter(Boolean)) owners[o] = (owners[o] || 0) + 1;
+        if (t.status !== 'Completed' && t.owner) for (const o of splitPeople(t.owner).filter(isPersonName)) owners[o] = (owners[o] || 0) + 1;
       }
       clients[j.client] = (clients[j.client] || 0) + 1;
     }
     const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([label, value]) => ({ label, value }));
     return {
       byPriority,
-      owners: top(owners, 7),
+      owners: top(owners, 999),
       clients: top(clients, 7),
       status: [
         { label: 'Not started', value: status['Not started'], color: '#94a3b8' },
@@ -82,6 +92,8 @@ export default function JobsBoard() {
 
   const filtered = useMemo(() => {
     let l = jobs || [];
+    if (mine) l = l.filter(isMine);
+    if (ownerF) l = l.filter((j) => (j.tasks || []).some((t) => t.section !== 'archive' && t.status !== 'Completed' && splitPeople(t.owner).some((o) => o.toLowerCase() === ownerF.toLowerCase())));
     if (statusF === 'current') l = l.filter((j) => j.status !== 'Completed');
     else if (statusF !== 'all') l = l.filter((j) => j.status === statusF);
     if (priorityF) l = l.filter((j) => j.priority === priorityF);
@@ -92,7 +104,7 @@ export default function JobsBoard() {
     const s = q.trim().toLowerCase();
     if (s) l = l.filter((j) => [j.jobNumber, j.client, j.campaignName, j.projectLead, j.coLead, j.agency].join(' ').toLowerCase().includes(s));
     return [...l].sort(sortByPriority);
-  }, [jobs, q, statusF, priorityF, leadF, quick]);
+  }, [jobs, q, statusF, priorityF, leadF, quick, mine, ownerF, aliases]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups = useMemo(() => {
     const g = {};
@@ -115,16 +127,21 @@ export default function JobsBoard() {
     } catch (e) { notify(e.message, 'error'); }
   }
 
-  const filtersOn = q || priorityF || leadF || quick || statusF !== 'current';
+  const filtersOn = q || priorityF || leadF || quick || ownerF || statusF !== 'current';
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Current Jobs Overview</h1>
-          <p className="mt-1 text-sm text-slate-500">Live jobs ranked by priority. Click a job to update its weekly tracker.</p>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">{mine ? 'My Jobs Overview' : 'Current Jobs Overview'}</h1>
+          <p className="mt-1 text-sm text-slate-500">{mine ? `Jobs where ${aliases[0]} is lead, co-lead or owns an open task.` : 'Live jobs ranked by priority. Click a job to update its weekly tracker.'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm">
+            {[[false, 'All jobs'], [true, 'My jobs']].map(([v, l]) => (
+              <button key={l} onClick={() => setMine(v)} className={cx('h-8 rounded-md px-3 text-sm font-medium transition', mine === v ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900')}>{l}</button>
+            ))}
+          </div>
           {isAdmin && <Button variant="secondary" onClick={() => setImportOpen(true)}><Upload className="h-4 w-4" />Load jobs</Button>}
           <ExportMenu onPick={exportJobs} />
           <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />Create job</Button>
@@ -143,8 +160,19 @@ export default function JobsBoard() {
         <Panel title="Jobs by priority" sub="Click a bar to filter the list">
           <BarList rows={charts.byPriority} active={priorityF} onPick={(k) => setPriorityF(priorityF === k ? '' : k)} unit=" jobs" />
         </Panel>
-        <Panel title="Open tasks by owner" sub="Workload across current jobs">
-          <BarList rows={charts.owners} unit=" open tasks" />
+        <Panel title="Open tasks by owner" sub={ownerF ? `Showing jobs with open tasks for ${ownerF}` : 'Top 5 · click a name to filter the jobs'}
+          action={charts.owners.length > 5 && (
+            <select value={charts.owners.slice(0, 5).some((o) => o.label === ownerF) ? '' : ownerF} onChange={(e) => setOwnerF(e.target.value)}
+              className="h-7 max-w-[150px] rounded-md border border-slate-200 bg-white pl-2 pr-6 text-xs text-slate-600 focus:outline-none focus:ring-2 focus:ring-brand-100">
+              <option value="">More owners ({charts.owners.length - 5})</option>
+              {charts.owners.slice(5).map((o) => <option key={o.label} value={o.label}>{o.label} · {o.value}</option>)}
+            </select>
+          )}>
+          <BarList rows={(() => {
+            const top5 = charts.owners.slice(0, 5);
+            const sel = ownerF && !top5.some((o) => o.label === ownerF) ? charts.owners.find((o) => o.label === ownerF) : null;
+            return sel ? [...top5, sel] : top5;
+          })()} unit=" open tasks" active={ownerF} onPick={(n) => setOwnerF(ownerF === n ? '' : n)} />
         </Panel>
         <Panel title="Task status" sub="All live tasks (archive excluded)">
           <StackBar parts={charts.status} />
@@ -170,7 +198,7 @@ export default function JobsBoard() {
           <FilterSelect value={statusF} onChange={setStatusF} options={[['current', 'All current'], ['Active', 'Active'], ['On Hold', 'On Hold'], ['Pipeline', 'Pipeline'], ['Completed', 'Completed'], ['all', 'Everything']]} />
           <FilterSelect value={priorityF} onChange={setPriorityF} options={[['', 'Any priority'], ...PRIORITIES.map((p) => [p, p === 'None' ? 'No priority' : p])]} />
           <FilterSelect value={leadF} onChange={setLeadF} options={[['', 'Any lead'], ...leads.map((l) => [l, l])]} />
-          {filtersOn && <Button variant="ghost" size="sm" onClick={() => { setQ(''); setPriorityF(''); setLeadF(''); setQuick(''); setStatusF('current'); }}><X className="h-3.5 w-3.5" />Clear</Button>}
+          {filtersOn && <Button variant="ghost" size="sm" onClick={() => { setQ(''); setPriorityF(''); setLeadF(''); setQuick(''); setOwnerF(''); setStatusF('current'); }}><X className="h-3.5 w-3.5" />Clear</Button>}
           <span className="ml-auto text-xs text-slate-400 tabular">{filtered.length} job{filtered.length === 1 ? '' : 's'}</span>
         </div>
 
@@ -326,4 +354,17 @@ export function timeAgo(iso) {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
   return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+}
+
+// Names this user may appear under in the tracker: full name, first name, and their Staff directory name.
+function myAliases(user, staff) {
+  const set = new Set([user.name, user.name.split(' ')[0], staff?.name, staff?.fullName].filter(Boolean).map((x) => x.trim()));
+  return [...set];
+}
+
+function isAssociated(job, aliases) {
+  const a = new Set(aliases.map((x) => x.toLowerCase()));
+  const hit = (s) => splitPeople(s).some((n) => a.has(n.toLowerCase()));
+  if (hit(job.projectLead) || hit(job.coLead)) return true;
+  return (job.tasks || []).some((t) => t.section !== 'archive' && t.status !== 'Completed' && hit(t.owner));
 }

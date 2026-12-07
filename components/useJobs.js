@@ -6,6 +6,7 @@ import { nextJobNumber } from '@/lib/jobs';
 export function useJobs() {
   const [jobs, setJobs] = useState(null);
   const [error, setError] = useState('');
+  const [dirNames, setDirNames] = useState({ companies: [], staff: [] });
 
   const reload = useCallback(async () => {
     try { const d = await apiFetch('/api/jobs'); setJobs(d.jobs); setError(''); }
@@ -13,6 +14,10 @@ export function useJobs() {
   }, []);
 
   useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    Promise.all(['companies', 'staff'].map((t) => apiFetch(`/api/directory/${t}`).then((d) => d.items.filter((x) => x.status !== 'Inactive').map((x) => x.name)).catch(() => [])))
+      .then(([companies, staff]) => setDirNames({ companies, staff }));
+  }, []);
 
   const upsert = useCallback((job) => setJobs((list) => {
     const l = list || [];
@@ -23,12 +28,12 @@ export function useJobs() {
     const l = jobs || [];
     const uniq = (a) => [...new Set(a.filter(Boolean).map((s) => s.trim()))].sort((x, y) => x.localeCompare(y));
     return {
-      clients: uniq(l.map((j) => j.client)),
+      clients: uniq([...dirNames.companies, ...l.map((j) => j.client)]),
       agencies: uniq(l.map((j) => j.agency)),
-      people: uniq(l.flatMap((j) => [j.projectLead, j.coLead, ...(j.tasks || []).map((t) => t.owner)])),
+      people: uniq([...dirNames.staff, ...l.flatMap((j) => [j.projectLead, j.coLead, ...(j.tasks || []).map((t) => t.owner)])]),
       nextNumber: nextJobNumber(l),
     };
-  }, [jobs]);
+  }, [jobs, dirNames]);
 
   return { jobs, error, reload, upsert, suggestions, setJobs };
 }

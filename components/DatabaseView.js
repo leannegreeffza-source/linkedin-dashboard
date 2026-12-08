@@ -1,13 +1,13 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, ChevronRight, Download, AlertTriangle, Plus } from 'lucide-react';
+import { Search, ChevronRight, Download, AlertTriangle, Plus, Wand2 } from 'lucide-react';
 import { useApp } from './Shell';
 import { ExportMenu } from './JobsBoard';
 import { Button, Card, StatusPill, PriorityPill, cx, downloadExport } from './ui';
 import { fmtDate, jobStats, jobNum } from '@/lib/jobs';
 
-export default function DatabaseView({ jobsState, companies = [], onAddClient, onOpenClient }) {
+export default function DatabaseView({ jobsState, companies = [], onAddClient, onOpenClient, onSeed }) {
   const router = useRouter();
   const { notify } = useApp();
   const { jobs, error } = jobsState;
@@ -64,6 +64,7 @@ export default function DatabaseView({ jobsState, companies = [], onAddClient, o
         </select>
         <button onClick={toggleAll} className="h-9 rounded-lg px-3 text-sm text-slate-600 hover:bg-slate-100">{allOpen ? 'Collapse all' : 'Expand all'}</button>
         <span className="ml-auto text-xs text-slate-400 tabular">{clients.length} clients · {clients.reduce((n, c) => n + c.jobs.length, 0)} jobs</span>
+        {onSeed && <Button variant="secondary" onClick={onSeed}><Wand2 className="h-4 w-4" />Fill from jobs</Button>}
         {onAddClient && <Button onClick={onAddClient}><Plus className="h-4 w-4" />Add client</Button>}
         <ExportMenu onPick={(k) => ex(k === 'view' ? `ids=${clients.flatMap((c) => c.jobs.map((j) => j.id)).join(',')}` : `scope=${k}`)}
           items={[['all', 'All jobs', 'Full database'], ['view', 'This view', 'Only the clients and jobs shown'], ['current', 'Current jobs', 'Everything not completed']]} />

@@ -28,7 +28,8 @@ export default function DatabaseHub() {
   async function seed() {
     try {
       const r = await apiFetch('/api/directory/seed', { method: 'POST' });
-      notify(`Added ${r.companies} companies and ${r.staff} staff from your jobs`);
+      const parts = [`${r.companies} client${r.companies === 1 ? '' : 's'}`, `${r.contacts} contact${r.contacts === 1 ? '' : 's'}`, `${r.staff} staff`];
+      notify(r.companies + r.contacts + r.staff + r.tidied === 0 ? 'Database is already up to date with your jobs' : `Added ${parts.join(', ')}${r.tidied ? ` · tidied ${r.tidied} duplicate entr${r.tidied === 1 ? 'y' : 'ies'}` : ''}`);
       reload();
     } catch (e) { notify(e.message, 'error'); }
   }
@@ -53,7 +54,7 @@ export default function DatabaseHub() {
 
       <div className="mt-4">
         {tab.key === 'jobs'
-          ? <DatabaseView jobsState={jobsState} companies={dir?.companies || []} onAddClient={() => setClientEdit({})} onOpenClient={(c) => setClientEdit(c)} />
+          ? <DatabaseView jobsState={jobsState} companies={dir?.companies || []} onAddClient={() => setClientEdit({})} onOpenClient={(c) => setClientEdit(c)} onSeed={isAdmin ? seed : null} />
           : <DirectoryView key={tab.key} type={tab.key} dir={dir} reload={reload} jobs={jobsState.jobs} onSeed={seed} />}
       </div>
 

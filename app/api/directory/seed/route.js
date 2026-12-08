@@ -1,44 +1,37 @@
 import { NextResponse } from 'next/server';
 import { api } from '@/lib/auth';
-import { hGetAll, hSetMany, newId } from '@/lib/store';
-import { splitPeople, isPersonName } from '@/lib/directory';
+import { hGetAll, hSetMany, hDel, newId } from '@/lib/store';
+import { planSeed } from '@/lib/seedDirectory';
 import { logActivity } from '@/lib/audit';
 
-// Admin: fill Companies and Staff from what's already in the jobs (skips names that exist).
+// Admin: fill Clients, Client contacts and Staff from the jobs (adds only what's missing).
 export const POST = api(async (_req, _ctx, user) => {
-  const jobs = await hGetAll('jobs');
+  const [jobs, companies, contacts, staff, users] = await Promise.all(['jobs', 'dir_companies', 'dir_contacts', 'dir_staff', 'users'].map((k) => hGetAll(k)));
+  const plan = planSeed({ jobs, companies, contacts, staff, users });
   const now = new Date().toISOString();
   const stamp = { createdAt: now, createdBy: `${user.name} (from jobs)`, updatedAt: now, updatedBy: `${user.name} (from jobs)` };
 
-  const companies = await hGetAll('dir_companies');
-  const haveCo = new Set(companies.map((c) => c.name.toLowerCase()));
-  const newCo = new Map();
-  for (const j of jobs) {
-    const n = (j.client || '').trim();
-    if (n && !haveCo.has(n.toLowerCase()) && !newCo.has(n.toLowerCase())) newCo.set(n.toLowerCase(), n);
-  }
-  const coWrites = [...newCo.values()].map((name) => { const id = newId('co_'); return [id, { id, name, industry: '', accountManagerId: '', status: 'Active', phone: '', email: '', website: '', vatNumber: '', address: '', notes: '', ...stamp }]; });
-
-  const staff = await hGetAll('dir_staff');
-  const haveSt = new Set(staff.map((s) => s.name.toLowerCase()));
-  const names = new Map();
-  for (const j of jobs) {
-    for (const n of [...splitPeople(j.projectLead), ...splitPeople(j.coLead), ...(j.tasks || []).flatMap((t) => splitPeople(t.owner))]) {
-      if (isPersonName(n) && !haveSt.has(n.toLowerCase()) && !names.has(n.toLowerCase())) names.set(n.toLowerCase(), n);
-    }
-  }
-  const users = await hGetAll('users');
-  const stWrites = [...names.values()].map((name) => {
-    const u = users.find((x) => x.name.toLowerCase() === name.toLowerCase() || x.name.toLowerCase().split(' ')[0] === name.toLowerCase());
-    const id = newId('st_');
-    return [id, { id, name, fullName: u?.name || '', title: '', department: '', email: u?.email || '', phone: '', status: 'Active', notes: '', ...stamp }];
-  });
+  const coWrites = plan.companies.map((c) => { const id = newId('co_'); return [id, { id, ...c, ...stamp }]; });
+  const removed = new Set(plan.removeCompanies.map((c) => c.id));
+  const coId = new Map([...companies.filter((c) => !removed.has(c.id)).map((c) => [c.name.toLowerCase(), c.id]), ...coWrites.map(([id, c]) => [c.name.toLowerCase(), id])]);
+  const ctWrites = plan.contacts.map(({ companyName, ...c }) => { const id = newId('ct_'); return [id, { id, ...c, companyId: coId.get(companyName.toLowerCase()) || '', ...stamp }]; });
+  const stWrites = plan.staff.map((s) => { const id = newId('st_'); return [id, { id, ...s, ...stamp }]; });
 
   await hSetMany('dir_companies', coWrites);
+  await hSetMany('dir_contacts', ctWrites);
   await hSetMany('dir_staff', stWrites);
-  if (coWrites.length || stWrites.length) {
-    await logActivity({ user, job: null, action: 'directory', summary: `Filled directory from jobs: ${coWrites.length} companies, ${stWrites.length} staff`,
-      lines: [...coWrites.map(([, c]) => ({ kind: 'dir', text: `Company: ${c.name}` })), ...stWrites.map(([, s]) => ({ kind: 'dir', text: `Staff: ${s.name}` }))] });
+  for (const c of plan.removeCompanies) await hDel('dir_companies', c.id);
+
+  const result = { companies: coWrites.length, contacts: ctWrites.length, staff: stWrites.length, tidied: plan.removeCompanies.length };
+  if (Object.values(result).some(Boolean)) {
+    await logActivity({ user, job: null, action: 'directory',
+      summary: `Filled database from jobs: ${result.companies} clients, ${result.contacts} contacts, ${result.staff} staff${result.tidied ? `, ${result.tidied} tidied` : ''}`,
+      lines: [
+        ...coWrites.map(([, c]) => ({ kind: 'dir', text: `Client: ${c.name}${c.status !== 'Active' ? ` (${c.status})` : ''}` })),
+        ...ctWrites.map(([, c]) => ({ kind: 'dir', text: `Contact: ${c.name}` })),
+        ...stWrites.map(([, s]) => ({ kind: 'dir', text: `Staff: ${s.name}` })),
+        ...plan.removeCompanies.map((c) => ({ kind: 'dir', text: `Removed duplicate/internal client entry "${c.name}"` })),
+      ] });
   }
-  return NextResponse.json({ companies: coWrites.length, staff: stWrites.length });
+  return NextResponse.json(result);
 }, { admin: true });

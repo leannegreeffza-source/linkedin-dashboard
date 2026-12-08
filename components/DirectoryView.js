@@ -61,7 +61,7 @@ export default function DirectoryView({ type, dir, reload, jobs, onSeed }) {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${cfg.short.toLowerCase()}…`} className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100" />
         </div>
         <span className="text-xs text-slate-400 tabular">{filtered.length} of {items.length}</span>
-        {isAdmin && onSeed && (type === 'companies' || type === 'staff') && <Button variant="secondary" onClick={onSeed}><Wand2 className="h-4 w-4" />Fill from jobs</Button>}
+        {isAdmin && onSeed && type !== 'suppliers' && <Button variant="secondary" onClick={onSeed}><Wand2 className="h-4 w-4" />Fill from jobs</Button>}
         <Button variant="secondary" onClick={() => fetchExport(type, notify)}><Download className="h-4 w-4" />Export</Button>
         <Button onClick={() => setEdit({})}><Plus className="h-4 w-4" />Add {cfg.singular.toLowerCase()}</Button>
       </div>
@@ -70,7 +70,7 @@ export default function DirectoryView({ type, dir, reload, jobs, onSeed }) {
         {!dir ? <div className="space-y-2 p-4">{[0, 1, 2, 3].map((i) => <div key={i} className="h-10 animate-pulse rounded bg-slate-100" />)}</div> : filtered.length === 0 ? (
           <div className="px-6 py-14 text-center">
             <p className="font-medium text-slate-700">{items.length ? 'Nothing matches your search' : `No ${cfg.short.toLowerCase()} yet`}</p>
-            <p className="mt-1 text-sm text-slate-500">{items.length ? 'Try another search.' : (type === 'companies' || type === 'staff') && isAdmin ? 'Add one, or use "Fill from jobs" to start from the names already in your jobs.' : `Click "Add ${cfg.singular.toLowerCase()}" to start the list.`}</p>
+            <p className="mt-1 text-sm text-slate-500">{items.length ? 'Try another search.' : type !== 'suppliers' && isAdmin ? 'Add one, or use "Fill from jobs" to start from the names already in your jobs.' : `Click "Add ${cfg.singular.toLowerCase()}" to start the list.`}</p>
           </div>
         ) : (
           <table className="w-full min-w-[860px] text-sm">

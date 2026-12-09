@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Briefcase, Building2, Contact, Users, Truck } from 'lucide-react';
 import { useApp } from './Shell';
@@ -24,6 +24,13 @@ export default function DatabaseHub() {
   const [clientEdit, setClientEdit] = useState(null);
   const jobsState = useJobs();
   const { data: dir, reload } = useDirectory();
+
+  // First visit with empty lists: fill them from the jobs automatically.
+  useEffect(() => {
+    apiFetch('/api/directory/autofill', { method: 'POST' }).then((r) => {
+      if (r.ran) { notify(`Database filled from your jobs: ${r.companies} clients, ${r.contacts} contacts, ${r.staff} staff`); reload(); }
+    }).catch(() => {});
+  }, [notify, reload]);
 
   async function seed() {
     try {
